@@ -1,6 +1,6 @@
-@ Track Artists: mod23 list refill FUN_03079ef6 "bl FUN_03079418" -> artist_count
+@ Track Artists: mod23 list refill FUN_0307b2ae "bl FUN_0307a768" -> artist_count
 @ (track_artists_50_mod23_setup.S).
-@ patch 23 03079ef8
+@ patch 23 0307b2b0
 #include "fw.inc"
-    .equ    artist_count, 0x03079e0a
+    .equ    artist_count, 0x0307b1c2
     fbl     artist_count

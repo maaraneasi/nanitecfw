@@ -1,15 +1,15 @@
-# FiiO Echo Nano custom firmware: patches the official V1.7.0 image you supply.
+# FiiO Echo Nano custom firmware: patches the official V3.0.0 image you supply.
 #
-#   make                 build out/NANOV170.IMG from NANOV170.IMG (stock) + patches/ + src/
-#   make FW=path/to/NANOV170.IMG   stock image somewhere else
-#   make DATE=20260901   build date (default 20260825, one day after stock V1.7.0)
-#   make recovery        unmodified stock code dated 20260826 -> out/recovery/NANOV170.IMG
+#   make                 build out/NANOV300.IMG from NANOV300.IMG (stock) + patches/ + src/
+#   make FW=path/to/NANOV300.IMG   stock image somewhere else
+#   make DATE=20261205   build date (default 20261201, one day after stock V3.0.0)
+#   make recovery        unmodified stock code dated 20261202 -> out/recovery/NANOV300.IMG
 #   make check           is the input the expected stock image?
 #   make info / verify / diff / clean
 
-FW      ?= NANOV170.IMG
-OUT     ?= out/NANOV170.IMG
-DATE    ?= 20260825
+FW      ?= NANOV300.IMG
+OUT     ?= out/NANOV300.IMG
+DATE    ?= 20261201
 PY      := python3
 FWTOOL  := $(PY) tools/rknano_fw.py
 
@@ -48,12 +48,12 @@ $(BLOB) out/gen/syms.inc &: $(SRC) src/hooks.txt tools/build_blob.sh tools/hooks
 # stock code, new date: the loader boots the newest valid copy, so the original
 # image would not replace a newer custom build
 ifeq ($(origin DATE),file)
-recovery: DATE := 20260826
+recovery: DATE := 20261202
 endif
 recovery: check
 	@mkdir -p out/recovery
-	$(FWTOOL) patch $(FW) out/recovery/NANOV170.IMG --date $(DATE)
-	$(FWTOOL) crc out/recovery/NANOV170.IMG
+	$(FWTOOL) patch $(FW) out/recovery/NANOV300.IMG --date $(DATE)
+	$(FWTOOL) crc out/recovery/NANOV300.IMG
 
 out/gen/%.patch: patches/%.S patches/fw.inc out/gen/syms.inc tools/asm2patch.sh
 	tools/asm2patch.sh $< $@

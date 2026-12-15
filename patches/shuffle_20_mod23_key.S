@@ -1,25 +1,25 @@
-@ Shuffle: mod23 media browser key handler (FUN_0307a78e) fetches the key via
-@ "bl 0x03063242" at 0x0307a796 (shuffle_21_mod23_call.S). When the browser was
-@ opened by the main-menu Shuffle item (title 0x82), restore the All Songs title,
+@ Shuffle: mod23 media browser key handler (FUN_0307cc76) fetches the key via
+@ "bl 0x03063322" at 0x0307cc7e (shuffle_21_mod23_call.S). When the browser was
+@ opened by the main-menu Shuffle item (title 0x85), restore the All Songs title,
 @ put the cursor on a random song and report the select key, so the stock path
 @ starts playback (mod24) with shuffle already on.
-@ Cave: after recent_setup in the unreferenced 0x03079d78..0x03079ef5.
-@ patch 23 03079d98
+@ Cave: after recent_setup in the unreferenced 0x0307b130..0x0307b2ad.
+@ patch 23 0307b150
 #include "fw.inc"
-    .equ    get_key, 0x03063242
+    .equ    get_key, 0x03063322
 shuffle_key:
     push    {r4, lr}
     fbl     get_key
-    ldr     r1, =0x0300e800             @ browser title string id
+    ldr     r1, =0x0300e7f4             @ browser title string id
     ldrh    r2, [r1]
-    cmp     r2, #0x82
+    cmp     r2, #0x85
     bne     1f
     movs    r2, #0x5a                   @ "All Songs"
     strh    r2, [r1]
-    ldr     r4, =0x0300ea3c             @ cursor: [0] count, [1] top, [5] level, [6] index
+    ldr     r4, =0x0300ea58             @ cursor: [0] count, [1] top, [5] level, [6] index
     ldrh    r1, [r4]
     cbz     r1, 1f
-    ldr     r2, =0x0300d144             @ 10 ms ticks
+    ldr     r2, =0x0300c170             @ 10 ms ticks
     ldr     r0, [r2]
     ldr     r2, =0xe000e018             @ SysTick current value: sub-tick entropy
     ldr     r2, [r2]

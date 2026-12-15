@@ -11,14 +11,14 @@
 # mod05's refresh driver, see patches/recent_albums_10_mod05_driver.S).
 
 # Recent Albums: folder dates into song records, compact sort keys
-39 0307aade bl   cfw_hook_dir                    # folder record
-39 0307ae46 bl   cfw_hook_file                   # cue-track song record
-39 0307b086 bl   cfw_hook_file                   # song record
+39 0307d53e bl   cfw_hook_dir                    # folder record
+39 0307d8a6 bl   cfw_hook_file                   # cue-track song record
+39 0307dae6 bl   cfw_hook_file                   # song record
 
-# faster sort
-40 03079a48 bl   cfw_keyread                     # key read (top level)
-40 03079a62 bl   cfw_keyread                     # key read (grouped levels)
-40 03079810 b    cfw_cmp                         # comparator FUN_03079810
+# sort: batched key reads, exact tie-break
+40 0307c514 bl   cfw_keyread                     # key read (top level)
+40 0307c52e bl   cfw_keyread                     # key read (grouped levels)
+40 0307c270 b    cfw_cmp                         # comparator FUN_0307c270
 
 # tag reading: per-format timing; cfw_scan hooks the file read during the walk
-39 0307af66 bl   cfw_tags                        # FUN_03071178(h, rec, ext)
+39 0307d9c6 bl   cfw_tags                        # FUN_03070444(h, rec, ext)

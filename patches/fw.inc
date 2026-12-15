@@ -1,4 +1,4 @@
-@ Known firmware symbols (V1.7.0) for assembly patches. Add as you find them.
+@ Known firmware symbols (V3.0.0) for assembly patches. Add as you find them.
 @
 @ ld cannot relocate bl/b.w to absolute symbols (their ARM/Thumb state is
 @ unknown), so branches to firmware or blob addresses use the macros below,
@@ -8,10 +8,10 @@
     .thumb
 _patch_start:
 
-    .equ dbg_printf,   0x03071e28   @ printf-style debug log (mod00)
-    .equ msg_post,     0x0306b040   @ set event/message flag by id (mod00, inferred)
-    .equ msg_test,     0x0306b05c   @ test event flag by id, nonzero if set (inferred)
-    .equ load_module,  0x0306b6bc   @ load overlay module (id, 7)
+    .equ dbg_printf,   0x03071f44   @ printf-style debug log (mod00)
+    .equ msg_post,     0x0306b9a0   @ set event/message flag by id (mod00, inferred)
+    .equ msg_test,     0x0306b9bc   @ test event flag by id, nonzero if set (inferred)
+    .equ load_module,  0x0306c01c   @ load overlay module (id, 7)
 
 @ bl / b.w (T4): +-16 MB
 .macro _t32_b24 target, second

@@ -27,7 +27,7 @@ cfw_stub:
     .ltorg
 
     .text
-@ mod39 0x0307aade: bl mod39_mkrec(dst, src, 0) for a folder entry.
+@ mod39 0x0307d53e: bl mod39_mkrec(dst, src, 0) for a folder entry.
 @ The walker's 32-byte FAT entry of that folder is at its sp+0x5b8.
     .global cfw_hook_dir
     .type cfw_hook_dir, %function
@@ -35,7 +35,7 @@ cfw_hook_dir:
     mov     r3, sp
     b       cfw_dir_record
 
-@ mod39 0x0307b086 / 0x0307ae46: bl mod39_mkrec(dst, src, 1) for a song.
+@ mod39 0x0307dae6 / 0x0307d8a6: bl mod39_mkrec(dst, src, 1) for a song.
 @ The walker keeps the song's record number in r10 (sl).
     .global cfw_hook_file
     .type cfw_hook_file, %function
@@ -44,12 +44,12 @@ cfw_hook_file:
     b       cfw_file_record
 
 @ u32 fread_orig(void *dst, u32 n, u32 h) - the stock file read (mod00
-@ 0x0305c3fa) while cfw_fread_hook has replaced its first instruction.
+@ 0x0305c4a2) while cfw_fread_hook has replaced its first instruction.
     .global fread_orig
     .type fread_orig, %function
 fread_orig:
     push.w  {r0, r1, r2, r4, r5, r6, r7, r8, r9, r10, r11, lr}  @ displaced instruction
-    ldr     ip, =0x0305c3ff     @ continue after it (thumb)
+    ldr     ip, =0x0305c4a7     @ continue after it (thumb)
     bx      ip
     .ltorg
 
