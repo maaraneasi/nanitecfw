@@ -6,13 +6,18 @@
  *    the stock sort a copy of the album group table is written in
  *    newest-folder-first order to SEC_RECENT_GROUPS.
  *
- *  - Faster sort: for each song the walker also writes a compact copy of the
- *    sort keys (first 4 chars of title/artist/album/genre/track key) and a
- *    hash of each full key string. mod40's key loader reads the compact copy
- *    in multi-sector chunks instead of one sector per song, and its comparator
- *    settles 4-char ties by hash instead of re-reading both records. Order is
- *    unchanged; only a 32-bit hash collision between two different strings
- *    with the same 4-char prefix could merge them.
+ *  - Sort: for each song the walker also writes a compact copy of the sort
+ *    keys (first 4 chars of title/artist/album/genre/track key) and a hash of
+ *    each full key string. mod40's key loader reads the compact copy in
+ *    multi-sector chunks instead of one sector per song. The V3.0.0 comparator
+ *    looks at those 4 chars only (digits by value, letters without case, CJK by
+ *    pinyin), so it groups every album/artist/genre sharing a 4-char prefix
+ *    into one entry. cfw_cmp keeps that order for the prefix and settles ties
+ *    over the whole string the same way: equal hashes are the same string,
+ *    anything else is ordered by the rest of the two strings. Names that
+ *    differ only in letter case are one entry (as in stock). Otherwise only a
+ *    32-bit hash collision between two different strings with the same prefix
+ *    could merge them.
  *
  *  - Track Artists: the stock walker overwrites a song's artist (+0x500) with
  *    its album artist, so the stock Artists list groups by album artist. The
@@ -31,12 +36,18 @@
 #include "fw.h"
 #include "prof.h"
 
-#define FOLDER_TAB ((struct folder *)0x03092400)  /* only mod40 maps here; free during the walk */
+/*
+ * Walk-time buffers in 0x0309338c..0x0309d148: the end of mod40's second sort
+ * buffer, which no other module maps (mod62 ends at 0x0309338c) and nothing
+ * outside mod40 points into. mod40 clears it before using it.
+ */
+#define FOLDER_TAB ((struct folder *)0x03093400)
 #define FOLDER_MAX 3584
-#define WIN_BUF    ((u8 *)(FOLDER_TAB + FOLDER_MAX)) /* 0x03099400, read window, same reason */
+#define WIN_BUF    ((u8 *)(FOLDER_TAB + FOLDER_MAX)) /* 0x0309a400, file read window */
 #define WIN_SIZE   0x1000
-#define LOG_FOLDERS 12
-#define LOG_ALBUMS 12
+#define LOG_FOLDERS 4
+#define LOG_ALBUMS 4
+#define LOG_SIZE 1280
 
 struct folder { u32 cluster, date; };
 
@@ -63,29 +74,40 @@ static struct {
     u32 rd_hits, rd_fills, rd_big, rd_seeks, us_fill;
 } st;
 
-#define KWIN_SEC 4      /* key window: 4 sectors = 256 songs of one field */
-#define KWINS 2
-#define HWINS 8         /* hash windows: 1 sector = 128 songs of one field */
+/*
+ * Big buffers live in mod40's memory while it is not using it (the blob's own
+ * RAM, src/link.ld, is under 12 KB):
+ *  - walk: one sector per compact stream, after the read window (0x0309b400,
+ *    ends 0x0309ce08).
+ *  - output chunk: in mod40's node pool past the song dates (DATES), used only
+ *    after the sort passes.
+ */
+struct walkbuf {
+    u8 keys[NFIELDS][512];
+    u32 hashes[NFIELDS][128];
+    u32 dates[128];
+    int ksec, hsec;                             /* buffered sector index, -1 = none */
+};
+#define WALK     ((struct walkbuf *)(WIN_BUF + WIN_SIZE))
+_Static_assert(0x03093400 + FOLDER_MAX * 8 + WIN_SIZE + sizeof(struct walkbuf) <= 0x0309d148,
+               "walk buffers run into mod40's sort tables");
+#define OUT      ((u8 *)(SORT_POOL + 0x10000))
+#define OUT_SIZE 4096
 
-static union {
-    struct {                                    /* walk: one sector per stream */
-        u8 keys[NFIELDS][512];
-        u32 hashes[NFIELDS][128];
-        u32 dates[128];
-        int ksec, hsec;                         /* buffered sector index, -1 = none */
-    } w;
-    struct {                                    /* sort: read caches */
-        u8 kbuf[KWINS][KWIN_SEC * 512];
-        u32 hbuf[HWINS][128];
-        u32 ktag[KWINS], htag[HWINS];
-        u32 knext, hnext;
-    } c;
-    u8 out[4096];                               /* recent index output chunk */
-} buf __attribute__((aligned(4)));
+#define KWIN_SEC 2      /* key window: 2 sectors = 128 songs of one field */
+#define KWINS 2
+#define HWINS 4         /* hash windows: 1 sector = 128 songs of one field */
+
+static struct {                                 /* sort: read caches */
+    u8 kbuf[KWINS][KWIN_SEC * 512];
+    u32 hbuf[HWINS][128];
+    u32 ktag[KWINS], htag[HWINS];
+    u32 knext, hnext;
+} cache;
 
 /* ---- log ---------------------------------------------------------------- */
 
-static char logbuf[4096] __attribute__((aligned(4)));
+static char logbuf[LOG_SIZE];
 static u32 loglen;
 
 static void log_printf(const char *fmt, ...)
@@ -236,36 +258,36 @@ int cfw_dir_record(u8 *dst, u8 *src, int is_file, const u8 *sp)
 static void compact_flush(void)
 {
     u32 b = st.base;
-    if (buf.w.ksec >= 0)
+    if (WALK->ksec >= 0)
         for (int f = 0; f < NFIELDS; f++)
-            write_secs(b + SEC_KEYS + f * 0x80 + buf.w.ksec, 1, buf.w.keys[f]);
-    if (buf.w.hsec >= 0) {
+            write_secs(b + SEC_KEYS + f * 0x80 + WALK->ksec, 1, WALK->keys[f]);
+    if (WALK->hsec >= 0) {
         for (int f = 0; f < NFIELDS; f++)
-            write_secs(b + SEC_HASHES + f * 0x40 + buf.w.hsec, 1, buf.w.hashes[f]);
-        write_secs(b + SEC_DATES + buf.w.hsec, 1, buf.w.dates);
+            write_secs(b + SEC_HASHES + f * 0x40 + WALK->hsec, 1, WALK->hashes[f]);
+        write_secs(b + SEC_DATES + WALK->hsec, 1, WALK->dates);
     }
 }
 
 static void compact_put(u32 recno, const u8 *rec, u32 date)
 {
     int ks = recno >> 6, hs = recno >> 7;
-    if (ks != buf.w.ksec || hs != buf.w.hsec) {
+    if (ks != WALK->ksec || hs != WALK->hsec) {
         compact_flush();
-        if (ks != buf.w.ksec) {
-            __builtin_memset(buf.w.keys, 0, sizeof buf.w.keys);
-            buf.w.ksec = ks;
+        if (ks != WALK->ksec) {
+            __builtin_memset(WALK->keys, 0, sizeof WALK->keys);
+            WALK->ksec = ks;
         }
-        if (hs != buf.w.hsec) {
-            __builtin_memset(buf.w.hashes, 0, sizeof buf.w.hashes);
-            __builtin_memset(buf.w.dates, 0, sizeof buf.w.dates);
-            buf.w.hsec = hs;
+        if (hs != WALK->hsec) {
+            __builtin_memset(WALK->hashes, 0, sizeof WALK->hashes);
+            __builtin_memset(WALK->dates, 0, sizeof WALK->dates);
+            WALK->hsec = hs;
         }
     }
     for (int f = 0; f < NFIELDS; f++) {
-        __builtin_memcpy(buf.w.keys[f] + (recno & 63) * 8, rec + field_off[f], 8);
-        buf.w.hashes[f][recno & 127] = key_hash((const u16 *)(rec + field_off[f]));
+        __builtin_memcpy(WALK->keys[f] + (recno & 63) * 8, rec + field_off[f], 8);
+        WALK->hashes[f][recno & 127] = key_hash((const u16 *)(rec + field_off[f]));
     }
-    buf.w.dates[recno & 127] = date;
+    WALK->dates[recno & 127] = date;
 }
 
 /* ARTIST of the file whose tags were just read (cfw_tags), for the next song record */
@@ -396,7 +418,7 @@ static const char tag_ext[][4] = { "FLA", "MP3", "M4A", "WAV", "oth" };
 #define TAG_KINDS 5                     /* last = anything else */
 static u32 tag_calls[TAG_KINDS], tag_us[TAG_KINDS], tag_max[TAG_KINDS];
 
-/* mod39 0x0307af66: bl fw_tags(h, rec, ext). rec is the walker's tag buffer;
+/* mod39 0x0307d9c6: bl fw_tags(h, rec, ext). rec is the walker's tag buffer;
  * after we return the walker copies its album artist (+0x458) over the artist. */
 int cfw_tags(u32 h, u8 *rec, const char *ext)
 {
@@ -440,19 +462,19 @@ int cfw_keyread(u32 dev, u32 addr, u32 len, void *out)
         u32 recno = rel >> 11;
         int f = field_index(rel & 0x7ff);
         if (f >= 0 && recno < st.songs) {
-            u32 tag = (u32)f << 16 | recno >> 8;
+            u32 tag = (u32)f << 16 | recno >> 7;
             int w = 0;
-            while (w < KWINS && buf.c.ktag[w] != tag)
+            while (w < KWINS && cache.ktag[w] != tag)
                 w++;
             if (w == KWINS) {
-                w = buf.c.knext++ % KWINS;
+                w = cache.knext++ % KWINS;
                 u32 t = now_us();
-                read_secs(st.base + SEC_KEYS + f * 0x80 + (recno >> 8) * KWIN_SEC, KWIN_SEC, buf.c.kbuf[w]);
-                buf.c.ktag[w] = tag;
+                read_secs(st.base + SEC_KEYS + f * 0x80 + (recno >> 7) * KWIN_SEC, KWIN_SEC, cache.kbuf[w]);
+                cache.ktag[w] = tag;
                 st.key_loads++;
                 st.us_keyload += now_us() - t;
             }
-            __builtin_memcpy(out, buf.c.kbuf[w] + (recno & 255) * 8, 8);
+            __builtin_memcpy(out, cache.kbuf[w] + (recno & 127) * 8, 8);
             st.key_hits++;
             return 0;
         }
@@ -465,46 +487,88 @@ static u32 hash_of(int f, u32 recno)
 {
     u32 tag = (u32)f << 16 | recno >> 7;
     int w = 0;
-    while (w < HWINS && buf.c.htag[w] != tag)
+    while (w < HWINS && cache.htag[w] != tag)
         w++;
     if (w == HWINS) {
-        w = buf.c.hnext++ % HWINS;
+        w = cache.hnext++ % HWINS;
         u32 t = now_us();
-        read_secs(st.base + SEC_HASHES + f * 0x40 + (recno >> 7), 1, buf.c.hbuf[w]);
-        buf.c.htag[w] = tag;
+        read_secs(st.base + SEC_HASHES + f * 0x40 + (recno >> 7), 1, cache.hbuf[w]);
+        cache.htag[w] = tag;
         st.hash_loads++;
         st.us_hashload += now_us() - t;
     }
-    return buf.c.hbuf[w][recno & 127];
+    return cache.hbuf[w][recno & 127];
 }
 
-static void load_cmp(u32 addr, volatile u32 *tag, u16 *dst, volatile u32 *other_tag, const u16 *other)
+/* full key strings of the two records being compared (0x80 chars each) */
+static u16 cmp_buf[2][0x80];
+static u32 cmp_tag[2];                  /* DB byte address held in cmp_buf[i], 0 = none */
+
+static void load_cmp(u32 addr, int i)
 {
-    if (addr == *tag)
+    if (addr == cmp_tag[i])
         return;
-    if (addr == *other_tag)
-        __builtin_memcpy(dst, other, 0x100);
+    if (addr == cmp_tag[!i])
+        __builtin_memcpy(cmp_buf[i], cmp_buf[!i], 0x100);
     else {
         u32 t = now_us();
-        fw_read(DEV_DB, addr, 0x100, dst);
+        fw_read(DEV_DB, addr, 0x100, cmp_buf[i]);
         st.cmp_reads++;
         st.us_cmpread += now_us() - t;
     }
-    *tag = addr;
+    cmp_tag[i] = addr;
 }
 
-/* replaces mod40 FUN_03079810: node keys {4 upper-cased chars, recno}; 2 = a > b, 0 = a < b, 1 = equal */
+static u32 fold(u32 c)
+{
+    if (c - 'a' < 26)
+        return c - 0x20;
+    if (c - 0x4e00 < 0x5200)
+        return fw_pinyin(c - 0x4e00) & 0xffff;
+    return c;
+}
+
+/*
+ * The stock order (mod40 FUN_0307c270) over the first n chars: runs of digits
+ * compare by value, then by length; other chars after fold(). 2 = a > b,
+ * 0 = a < b, 1 = equal. Unlike the stock code a digit run stops at n (stock
+ * reads on into the node's record number and beyond).
+ */
+static u32 natcmp(const u16 *a, const u16 *b, u32 n)
+{
+    u32 i = 0;
+    while (i < n) {
+        u32 ca = a[i], cb = b[i];
+        if (ca - '0' < 10 && cb - '0' < 10) {
+            u32 va = 0, vb = 0, j = i, k = i;
+            while (j < n && (u32)a[j] - '0' < 10)
+                va = va * 10 + a[j++] - '0';
+            while (k < n && (u32)b[k] - '0' < 10)
+                vb = vb * 10 + b[k++] - '0';
+            if (va != vb)
+                return va > vb ? 2 : 0;
+            if (j != k)
+                return j > k ? 2 : 0;
+            i = j;
+            continue;
+        }
+        ca = fold(ca), cb = fold(cb);
+        if (ca != cb)
+            return ca > cb ? 2 : 0;
+        if (!ca)
+            break;
+        i++;
+    }
+    return 1;
+}
+
+/* replaces mod40 FUN_0307c270: node keys {4 upper-cased chars, recno}; 2 = a > b, 0 = a < b, 1 = equal */
 u32 cfw_cmp(const u16 *a, const u16 *b)
 {
     st.cmp_calls++;
-    for (int i = 0; i < 4; i++) {
-        if (b[i] < a[i])
-            return 2;
-        if (b[i] > a[i])
-            return 0;
-    }
-    if (a[3] == 0)
-        return 1;
+    u32 r = natcmp(a, b, 4);
+    if (r != 1 || a[3] == 0)
+        return r;
 
     if (SORT_AREA == 0 && compact_ok()) {
         int f = field_index(SORT_FIELD);
@@ -514,28 +578,21 @@ u32 cfw_cmp(const u16 *a, const u16 *b)
         }
     }
 
+    /* same 4-char prefix: the rest of the strings in the same order; equal
+     * apart from letter case is the same name */
     st.cmp_full++;
     u32 base = (DB_BASE + SORT_AREA) * 0x200 + SORT_FIELD;
-    load_cmp(base + a[4] * 0x800, &CMP_CACHE_A, CMP_BUF_A, &CMP_CACHE_B, CMP_BUF_B);
-    load_cmp(base + b[4] * 0x800, &CMP_CACHE_B, CMP_BUF_B, &CMP_CACHE_A, CMP_BUF_A);
-    for (u32 i = 0; i < 0x80; i++) {
-        u16 ca = CMP_BUF_A[i], cb = CMP_BUF_B[i];
-        if (ca > cb)
-            return 2;
-        if (ca < cb)
-            return 0;
-        if (!ca)
-            break;
-    }
-    return 1;
+    load_cmp(base + a[4] * 0x800, 0);
+    load_cmp(base + b[4] * 0x800, 1);
+    return natcmp(cmp_buf[0] + 4, cmp_buf[1] + 4, 0x7c);
 }
 
 /* ---- recent albums ------------------------------------------------------ */
 
-#define GROUPS ((u16 *)0x0308b674)   /* mod40 sort buffers, free once the sort is done */
-#define SONGS  ((u16 *)0x0302ac00)
-#define DATES  ((u32 *)0x0300ec00)
-#define KEYS   ((u64 *)0x0307b674)
+#define GROUPS ((u16 *)SORT_BUF_B)   /* mod40 sort buffers, free once the sort is done */
+#define SONGS  ((u16 *)SORT_NODES)
+#define DATES  ((u32 *)SORT_POOL)
+#define KEYS   ((u64 *)SORT_BUF_A)
 
 static void shellsort(u64 *k, u32 n)
 {
@@ -579,14 +636,14 @@ static void build_recent(void)
     }
     shellsort(KEYS, n);
 
-    u32 per = sizeof buf.out / 8, sec = b + SEC_RECENT_GROUPS;
+    u32 per = OUT_SIZE / 8, sec = b + SEC_RECENT_GROUPS;
     for (u32 j = 0; j < n; j += per) {
         u32 m = n - j < per ? n - j : per;
-        __builtin_memset(buf.out, 0, sizeof buf.out);
+        __builtin_memset(OUT, 0, OUT_SIZE);
         for (u32 k = 0; k < m; k++)
-            __builtin_memcpy(buf.out + k * 8, GROUPS + (u32)(KEYS[j + k] & 0xffff) * 4, 8);
-        write_secs(sec, (m * 8 + 511) / 512, buf.out);
-        sec += sizeof buf.out / 512;
+            __builtin_memcpy(OUT + k * 8, GROUPS + (u32)(KEYS[j + k] & 0xffff) * 4, 8);
+        write_secs(sec, (m * 8 + 511) / 512, OUT);
+        sec += OUT_SIZE / 512;
     }
 
     for (u32 j = 0; j < n && j < LOG_ALBUMS; j++) {
@@ -603,7 +660,7 @@ static void build_recent(void)
 
 /* ---- track artists ------------------------------------------------------ */
 
-/* Same as the stock Artists pass (FUN_0307a0dc pass 2), over the ARTIST tag. */
+/* Same as the stock Artists pass (FUN_0307cb7c pass 2), over the ARTIST tag. */
 static void build_artists(volatile u16 *counts)
 {
     u32 b = st.base, n = 0;
@@ -622,7 +679,7 @@ static void build_artists(volatile u16 *counts)
     st.artists = n;
 
     /* the browser reads the top-level count from entry 0, u16[3] (unused by stock) */
-    u16 *sec = (u16 *)buf.out;
+    u16 *sec = (u16 *)OUT;
     read_secs(b + SEC_ARTIST_GROUPS, 1, sec);
     sec[3] = n;
     write_secs(b + SEC_ARTIST_GROUPS, 1, sec);
@@ -633,13 +690,13 @@ static void build_artists(volatile u16 *counts)
 #define MS(a, b) (((b) - (a)) * 10)
 
 /* called from the mod05 refresh driver in place of: load mod39, walk, RECORD pass,
- * progress(1), load mod40, sort. lib = 0x0300d164, base = DB base sector. */
+ * progress(1), load mod40, sort. lib = 0x0300c190, base = DB base sector. */
 void cfw_scan(volatile u16 *lib, u32 base)
 {
     st.base = base;
-    buf.w.ksec = buf.w.hsec = -1;
+    WALK->ksec = WALK->hsec = -1;
     st.t_start = fw_ticks();
-    log_printf("cfw 6.0.4 media library refresh, db base %x, fs %u\r\n", base, FS_TYPE);
+    log_printf("cfw 7.0.0 media library refresh, db base %x, fs %u\r\n", base, FS_TYPE);
 
     fw_load_module(MOD39_ID, 7);
     fread_hook(1);
@@ -651,11 +708,11 @@ void cfw_scan(volatile u16 *lib, u32 base)
     st.t_record = fw_ticks();
     mod05_progress(1);
 
-    __builtin_memset(&buf, 0, sizeof buf);      /* walk buffers -> sort caches */
+    __builtin_memset(&cache, 0, sizeof cache);
     for (int i = 0; i < KWINS; i++)
-        buf.c.ktag[i] = ~0u;
+        cache.ktag[i] = ~0u;
     for (int i = 0; i < HWINS; i++)
-        buf.c.htag[i] = ~0u;
+        cache.htag[i] = ~0u;
     fw_load_module(MOD40_ID, 7);
     mod40_sort((volatile u16 *)((u32)lib + 0x2e), base);
     st.t_sort = fw_ticks();

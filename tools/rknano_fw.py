@@ -3,8 +3,8 @@
 
 Image layout (all little-endian):
   0x000  header: u16 year, u16 monthday (BCD build date, e.g. 2026 0824),
-         "Rockchip", "RKnano SDK 1.0", section table. The loader keeps two
-         firmware copies in flash and boots the valid one with the newest date.
+         "Rockchip", "RKnano SDK 1.0", section table. Flash keeps two
+         firmware copies; when both are valid but differ, the newer date wins.
   0x1F4  u32 firmware length, then "RKnanoFW"
   0x200  module table: u32 load_base, u32 count, count * 8-word entries
          (code_load, code_exec, code_len, data_load, data_exec, data_len,
@@ -30,7 +30,7 @@ Commands:
          IMG must be a known stock image (STOCK), else --any-input
   check  IMG                       is IMG a known stock image?
 
-lang section: u16 count, u32[count] block offsets; each block is LANG_SLOTS
+lang section: u16 count, u32[count] block offsets; each block is a run of
 slots of LANG_SLOT bytes: 58-byte header (u16 id, ..., prev, next) followed
 by the zero-padded UTF-16LE text.
   a2f    IMG MOD EXECADDR          translate exec address -> file offset
@@ -44,8 +44,8 @@ import sys
 # Stock images the patches were written for (SHA-256 of the official file).
 # Patch addresses are specific to one build: patching anything else can brick.
 STOCK = {
-    "54a45d233a23c3ce142d1da9c093cc40c46eba417aa91fe915ee867726f4a116":
-        "FiiO Echo Nano V1.7.0 (NANOV170.IMG, build date 2026-08-24)",
+    "5970e2653fc098c6e85601f1a5701140fe9c23c2e58a2d022af749c86e342780":
+        "FiiO Echo Nano V3.0.0 (NANOV300.IMG, build date 2026-11-30)",
 }
 
 
@@ -62,7 +62,7 @@ SECTION_NAMES = ["sysdefault", "font_a", "font_b", "codepage", "lang", "images"]
 # lang blocks in section order (identified from the "Albums" string)
 LANGS = ["zh-cn", "zh-tw", "en", "ja", "ko", "fr", "de", "it", "es", "pt", "ru",
          "sv", "th", "pl", "da", "nl", "el", "cs", "tr", "he", "ar"]
-LANG_SLOT, LANG_HDR, LANG_SLOTS = 258, 58, 431
+LANG_SLOT, LANG_HDR = 258, 58   # slots per block: see Image.lang_slots (V3.0.0: 430)
 
 
 def _crc_table():
@@ -164,11 +164,17 @@ class Image:
         self.d[off:off + len(data)] = data
         return off
 
+    def lang_slots(self):
+        """Slots per language block (from the distance between the first two blocks)."""
+        sec = next(s for s in self.sections if s["name"] == "lang")
+        a, b = struct.unpack_from("<2I", self.d, sec["offset"] + 2)
+        return (b - a) // LANG_SLOT
+
     def lang_text(self, lang, sid):
         """Return the file offset of string `sid`'s text field in language block `lang`."""
         sec = next(s for s in self.sections if s["name"] == "lang")
         n = struct.unpack_from("<H", self.d, sec["offset"])[0]
-        if not (0 <= lang < n and 0 <= sid < LANG_SLOTS):
+        if not (0 <= lang < n and 0 <= sid < self.lang_slots()):
             raise ValueError("lang %d / string 0x%x out of range" % (lang, sid))
         blk = sec["offset"] + struct.unpack_from("<I", self.d, sec["offset"] + 2 + lang * 4)[0]
         slot = blk + sid * LANG_SLOT

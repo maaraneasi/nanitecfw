@@ -17,7 +17,7 @@ static u32 calls[NSITES], total_us[NSITES], max_us[NSITES];
 static u32 cur, t0;
 u32 prof_save[8];   /* prof_thunk scratch: r0-r3, lr, target, result r0/r1 */
 
-#define TICKS    (*(volatile u32 *)0x0300d144)    /* 10 ms */
+#define TICKS    (*(volatile u32 *)0x0300c170)    /* 10 ms */
 #define SYST_RVR (*(volatile u32 *)0xe000e014)
 #define SYST_CVR (*(volatile u32 *)0xe000e018)
 
