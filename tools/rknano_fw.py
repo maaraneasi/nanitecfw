@@ -286,6 +286,9 @@ def main(argv):
         open(argv[2], "wb").write(im.d)
         print("crc 0x%08x" % im.crc_stored())
     elif c == "check":
+        if not os.path.isfile(argv[2]):
+            sys.exit("%s not found: put the official firmware file in this folder "
+                     "(see README, Build step 2)" % argv[2])
         name = stock_name(argv[2])
         print("%s: %s" % (argv[2], name or "NOT a known stock image"))
         sys.exit(0 if name else 1)

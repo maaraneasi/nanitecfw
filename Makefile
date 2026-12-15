@@ -23,7 +23,7 @@ ifeq ($(filter grouped-target,$(.FEATURES)),)
 $(error GNU make 4.3 or newer needed (on macOS: brew install make, then run gmake))
 endif
 ifeq ($(shell command -v arm-none-eabi-gcc),)
-$(warning arm-none-eabi-gcc not found - see README "Requirements")
+$(warning arm-none-eabi-gcc not found - see README "Build")
 endif
 
 .PHONY: all build recovery check verify info diff help clean

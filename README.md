@@ -35,30 +35,102 @@ About shows the custom version (7.0.x) instead of the stock version.
 After flashing, run **Media Library → Media Library Refresh** once: Recent Albums
 and Artists need data the stock refresh doesn't write.
 
-## Requirements
-
-1. The official **Echo Nano V3.0.0** firmware file `NANOV300.IMG`, from FiiO's
-   website. The build checks its SHA-256 and refuses any other file:
-   `5970e2653fc098c6e85601f1a5701140fe9c23c2e58a2d022af749c86e342780`.
-   Other firmware versions are **not** supported: the patches are written for the
-   exact code addresses of V3.0.0 (the `1.7.0_compatible` tag has the V1.7.0
-   version).
-2. GNU make 4.3 or newer, `python3` (3.8 or newer, standard library only) and
-   the Arm GNU toolchain (`arm-none-eabi-gcc`, binutils 2.39 or newer):
-   - macOS: `brew install make python && brew install --cask gcc-arm-embedded`,
-     then use **`gmake`** instead of `make` (the system make is too old).
-   - Debian 12+ / Ubuntu 24.04+: `sudo apt install make python3 gcc-arm-none-eabi`
-   - Nix: `nix-shell` in this directory provides everything.
-
 ## Build
 
-```sh
-cp ~/Downloads/NANOV300.IMG .        # the official V3.0.0 image
-make check                           # confirms it is the expected stock file
-make                                 # writes out/NANOV300.IMG
+You build the custom firmware on your own computer (macOS, Linux or Windows).
+This means typing a few commands into a terminal; each step below says exactly
+what to type. Steps 1-3 are needed only once.
+
+### 1. Download this project
+
+On the GitHub page, click the green **Code** button, then **Download ZIP**, and
+unzip it. You get a folder called `nanitecfw-main`. (If you use git:
+`git clone https://github.com/maaraneasi/nanitecfw.git`.)
+
+### 2. Download the official firmware
+
+Download the official **Echo Nano V3.0.0** firmware from FiiO's website. If it
+comes as a ZIP file, unzip it. Copy the file `NANOV300.IMG` into the
+`nanitecfw-main` folder, next to the file called `Makefile`.
+
+It must be exactly this file. The build checks it and refuses any other file
+(SHA-256 `5970e2653fc098c6e85601f1a5701140fe9c23c2e58a2d022af749c86e342780`).
+Other firmware versions are **not** supported: the patches are written for the
+exact code addresses of V3.0.0. For V1.7.0, use the `1.7.0_compatible` tag of
+this project.
+
+### 3. Install the build tools
+
+**macOS**
+
+1. Install [Homebrew](https://brew.sh): open the **Terminal** app (press
+   Cmd+Space, type `Terminal`, press Enter), paste the command shown on
+   brew.sh and press Enter. Follow what it prints at the end.
+2. In Terminal, paste this and press Enter:
+   ```sh
+   brew install make python && brew install --cask gcc-arm-embedded
+   ```
+3. Close the Terminal window, so that the next one finds the new tools.
+
+**Windows** (through WSL, which runs Ubuntu Linux inside Windows; not tested yet)
+
+1. Right-click the Start button, open **Terminal (Admin)** or
+   **PowerShell (Admin)**, type `wsl --install` and press Enter. Restart the
+   computer when it asks.
+2. After the restart, an **Ubuntu** window opens and asks you to choose a user
+   name and password. Then paste this and press Enter (it asks for that
+   password):
+   ```sh
+   sudo apt update && sudo apt install make python3 gcc-arm-none-eabi
+   ```
+
+**Linux**
+
+- Debian 12+ / Ubuntu 24.04+: `sudo apt install make python3 gcc-arm-none-eabi`
+- Other distributions: install GNU make 4.3 or newer, Python 3.8 or newer and
+  the Arm GNU toolchain (`arm-none-eabi-gcc`, binutils 2.39 or newer).
+- Nix: run `nix-shell` in the project folder; it provides everything.
+
+### 4. Open a terminal in the project folder
+
+- **macOS**: open Terminal, type `cd` followed by a space, drag the
+  `nanitecfw-main` folder from Finder onto the Terminal window, and press Enter.
+- **Windows**: open the `nanitecfw-main` folder in File Explorer, click the
+  address bar, type `wsl` and press Enter.
+- **Linux**: right-click inside the folder in your file manager and choose
+  **Open in Terminal**.
+
+### 5. Build
+
+Type this and press Enter:
+
+| macOS | Windows / Linux |
+|---|---|
+| `gmake` | `make` |
+
+The build prints many lines. It worked if the last two lines are:
+
+```
+stored 0x........ calc 0x........ OK
+header copy OK
 ```
 
-`DATE` is the build date stored in the image. The device boots whichever
+The custom firmware is now in the `out` folder inside the project folder:
+`out/NANOV300.IMG`. Continue with [Install](#install).
+
+### If something goes wrong
+
+| Message | What to do |
+|---|---|
+| `GNU make 4.3 or newer needed` | On macOS, type `gmake`, not `make`. If `gmake` is not found, repeat step 3. |
+| `arm-none-eabi-gcc not found` or `arm-none-eabi-gcc: command not found` | The tools are missing: repeat step 3. On macOS, open a new Terminal window afterwards. |
+| `NANOV300.IMG not found` | Repeat step 2. The file must be in the project folder and be named exactly `NANOV300.IMG`; browsers sometimes rename a second download to `NANOV300 (1).IMG`. |
+| `NOT a known stock image` | The file is not the official V3.0.0 firmware, or the download is damaged. Download it again. |
+| `No targets specified and no makefile found` | The terminal is not in the project folder: repeat step 4. |
+
+### Build date
+
+The build stores a date in the image. The device boots whichever
 firmware copy has the **newest** date, so every image you flash must have a
 newer date than the one before it. The stock V3.0.0 image is dated 2026-11-30
 and the build defaults to one day later, `DATE=20261201`. Keep the date as
