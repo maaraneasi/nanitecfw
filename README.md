@@ -18,17 +18,17 @@ on your computer.
 7.0.x is a port of the 6.0.x patches (written for V1.7.0) to FiiO's V3.0.0,
 tested on device. For V1.7.0 use the `1.7.0_compatible` tag.
 
-| Feature | Status |
-|---|---|
-| **Faster library refresh**: about 5× faster on a FLAC-heavy card (148 s → 28 s for 2,000 songs) | tested on device |
-| **Recent Albums** (Media Library): all albums, newest first, by the date the album's folder was created | tested on device |
-| **Shuffle** (main menu, 6th item): shuffle play over the whole card in one press, whatever Folder Jumping Song is set to | tested on device; new icon (crossed arrows) in 7.0.0 |
-| **Shuffle from the Media Library** works as in the stock firmware: an album shuffles within the album; Folder Navigation shuffles the current folder, or the whole card with Folder Jumping Song on | tested on device (fixed in 6.0.6: 6.0.1-6.0.5 shuffled the whole card from Folder Navigation even with Folder Jumping Song off) |
-| **Unsupported tracks** are skipped without a popup; playback stops after 10 failures in a row | tested on device |
-| **Albums, artists and genres keep their own entries**: the V3.0.0 library sort compares only the first 4 characters of a name, so stock V3.0.0 lists e.g. "Greatest Hits" and "Great Expectations" as one album. The custom refresh sorts by the whole name; names that differ only in upper/lower case are still one entry | new in 7.0.0; tested on device |
-| **Album Artists / Artists**: the stock Artists list, which groups by album artist, is renamed "Album Artists"; a new "Artists" list groups by each track's own artist | tested on device |
-| `CFWLOG.TXT` in the card's root after each refresh: timings and counters | tested on device; shorter in 7.0.0 |
-| **Power saving**: lower CPU clocks during playback (decode core 144-288 MHz instead of 350-450 MHz for MP3, AAC, WMA, WAV, OGG, FLAC and ALAC), the CPU sleeps between events with the screen on, and the scroll wheel is polled every 1 ms instead of every 0.4 ms | new in 6.0.5; battery gain not measured |
+| Feature |
+|---|
+| **Faster library refresh**: about 5× faster on a FLAC-heavy card (148 s → 28 s for 2,000 songs) |
+| **Recent Albums** (Media Library): all albums, newest first, by the date the album's folder was created |
+| **Shuffle** (main menu, 6th item): shuffle play over the whole card in one press, whatever Folder Jumping Song is set to |
+| **Shuffle from the Media Library** works as in the stock firmware: an album shuffles within the album; Folder Navigation shuffles the current folder, or the whole card with Folder Jumping Song on |
+| **Unsupported tracks** are skipped without a popup; playback stops after 10 failures in a row |
+| **Albums, artists and genres keep their own entries**: the V3.0.0 library sort compares only the first 4 characters of a name, so stock V3.0.0 lists e.g. "Greatest Hits" and "Great Expectations" as one album. The custom refresh sorts by the whole name; names that differ only in upper/lower case are still one entry |
+| **Album Artists / Artists**: the stock Artists list, which groups by album artist, is renamed "Album Artists"; a new "Artists" list groups by each track's own artist |
+| `CFWLOG.TXT` in the card's root after each refresh: timings and counters |
+| **Power saving**: lower CPU clocks during playback (decode core 144-288 MHz instead of 350-450 MHz for MP3, AAC, WMA, WAV, OGG, FLAC and ALAC), the CPU sleeps between events with the screen on, and the scroll wheel is polled every 1 ms instead of every 0.4 ms |
 
 About shows the custom version (7.0.x) instead of the stock version.
 
