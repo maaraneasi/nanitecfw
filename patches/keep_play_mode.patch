@@ -1,0 +1,18 @@
+# Keep play mode and Folder Jumping across firmware updates.
+#
+# Boot settings loader (mod01): when the build date in the firmware header differs
+# from the one saved with the settings (every update, so every cfw build), the
+# branch at 0x0307aa26 resets a list of fields in the loaded settings buffer
+# (sp+0x2c8). Among them, play mode +0x6d := 2 (Sequential) but NOT the shuffle
+# flag +0x6f. Now Playing draws its mode icon from +0x6d & 3 only (mod27
+# 0x0307ce72) while the Repeat menu and the player use +0x6f, so after an update
+# with Shuffle on the icon shows Sequential and the menu shows Shuffle.
+#
+# Skip the play-mode reset and the Folder Jumping reset (+0x1a1, mirrored in
+# +0x6d bit 2, so both must survive together). Bad saved values are still
+# clamped when the buffer is copied to settings (0x0300c190): +0x6d > 7 and
+# +0x6f > 1 take the defaults (0x0307ae42 / 0x0307ae56), +0x1a1 > 1 := 0
+# (0x0307ae0e).
+
+1:0307aa5e:aff30080             # strb.w r6, [sp, #0x469] (+0x1a1 := 0) -> nop.w
+1:0307aa6a:aff30080             # strb.w r1, [sp, #0x335] (+0x6d := 2) -> nop.w

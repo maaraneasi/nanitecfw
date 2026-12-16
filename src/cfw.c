@@ -696,7 +696,7 @@ void cfw_scan(volatile u16 *lib, u32 base)
     st.base = base;
     WALK->ksec = WALK->hsec = -1;
     st.t_start = fw_ticks();
-    log_printf("cfw 7.0.0 media library refresh, db base %x, fs %u\r\n", base, FS_TYPE);
+    log_printf("cfw 7.2.0 media library refresh, db base %x, fs %u\r\n", base, FS_TYPE);
 
     fw_load_module(MOD39_ID, 7);
     fread_hook(1);

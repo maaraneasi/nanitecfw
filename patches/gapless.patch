@@ -1,0 +1,4 @@
+# Gapless playback (docs/GAPLESS_PLAN.md). Code: play/ (module 35), patches/gapless_*.S.
+
+# music service descriptor: init -> module-35 loader cave (gapless_10_mod33_init.S)
+33:0302308c:252f0803

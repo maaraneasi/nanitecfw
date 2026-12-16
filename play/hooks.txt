@@ -1,0 +1,26 @@
+# Call sites redirected into the resident playback module (module 35).
+# Same format as src/hooks.txt (tools/hooks.py):
+#
+#   MOD ADDR OP   SYMBOL         [TAG]
+#
+# Only mod33 sites: module 35 is loaded by the music service's init before any
+# other mod33 code runs, so these targets always exist when the site executes.
+
+# mailbox ISRs: codec events (channel 1), file services (channel 2)
+33 030826e6 bl   gl_mbox1                        # subs r0,r5,#2; cmp r0,#0x10
+33 030828a4 bl   gl_mbox2                        # sub.w r0,r5,#0x66
+# get-PCM stub (glue cmd 0xA), every caller goes through it
+33 030841d8 b    gl_getpcm
+# music service: start of each pass, command thunk
+33 0308378a bl   gl_svc                          # bl 0x0308304e
+33 0308178c b    gl_cmd_shim                     # b.w 0x030830f0
+# CUE continue-through: service loop decode-position refresh (stores it to track-info +4)
+33 03083bce bl   gl_time                         # bl 0x03084106 (glue cmd 7, r0 = &ms)
+
+# diagnostics probes (log, then the original call)
+33 03082016 wrap gl_wrap         astart          # AudioStart: printf "Audio Start"
+33 030820e8 wrap gl_wrap         bboot           # after codec dispatch (B boot)
+33 030820fc wrap gl_wrap         copen           # after codec open
+33 03083bb2 wrap gl_wrap         tend            # service: 0xF3 -> track end
+33 03083aec wrap gl_wrap         terr            # service: 0x55 -> track end / stop
+33 030822b6 b    gl_probe_started                # AudioStart: b.w printf "start ok"
