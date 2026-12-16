@@ -26,6 +26,10 @@ Commands:
                  VALUE = hex bytes, u"text" (UTF-16LE + NUL) or a"text" (ASCII + NUL)
          PATCH = lang:ID:LANG:u"text"  replace UI string ID (hex) in language
                  LANG (index, code from LANGS, or * for all)
+         PATCH = langhdr:ID:OFF:hex  write bytes at OFF (hex) of record ID's 58-byte
+                 header in every language block (menu tree: parent, children, ...)
+         PATCH = modtab:IDX:W0,...,W7  set module table entry IDX (hex words in
+                 ENTRY_FIELDS order); later patches see the new entry
          --date YYYYMMDD sets the build date (default: keep)
          IMG must be a known stock image (STOCK), else --any-input
   check  IMG                       is IMG a known stock image?
@@ -164,6 +168,19 @@ class Image:
         self.d[off:off + len(data)] = data
         return off
 
+    def patch_modtab(self, idx, words):
+        """Rewrite module table entry `idx` (8 words, ENTRY_FIELDS order)."""
+        if not 0 <= idx < len(self.modules) or len(words) != ENTRY_WORDS:
+            raise ValueError("bad module table patch for entry %d" % idx)
+        for f in ("code", "data"):
+            load, ln = words[ENTRY_FIELDS.index(f + "_load")], words[ENTRY_FIELDS.index(f + "_len")]
+            if ln and not (TABLE_OFF <= self.l2f(load) and self.l2f(load) + ln <= self.fw_len):
+                raise ValueError("module %d %s outside the firmware" % (idx, f))
+        off = TABLE_OFF + 8 + idx * 32
+        struct.pack_into("<8I", self.d, off, *words)
+        self.modules[idx] = dict(zip(ENTRY_FIELDS, words), index=idx)
+        return off
+
     def lang_slots(self):
         """Slots per language block (from the distance between the first two blocks)."""
         sec = next(s for s in self.sections if s["name"] == "lang")
@@ -181,6 +198,17 @@ class Image:
         if struct.unpack_from("<H", self.d, slot)[0] != sid:
             raise ValueError("lang %d slot 0x%x has wrong id" % (lang, sid))
         return slot + LANG_HDR
+
+    def patch_langhdr(self, sid, off, data):
+        """Write `data` at `off` of record `sid`'s header in every language block."""
+        if off < 2 or off + len(data) > LANG_HDR:
+            raise ValueError("header patch 0x%x+%d outside the record header" % (off, len(data)))
+        sec = next(s for s in self.sections if s["name"] == "lang")
+        n = struct.unpack_from("<H", self.d, sec["offset"])[0]
+        for lang in range(n):
+            slot = self.lang_text(lang, sid) - LANG_HDR
+            self.d[slot + off:slot + off + len(data)] = data
+        return n
 
     def patch_lang(self, lang, sid, data):
         room = LANG_SLOT - LANG_HDR
@@ -255,6 +283,14 @@ def parse_patches(args):
             for l in langs:
                 yield "lang", (l, int(sid, 16)), _value(val)
             continue
+        if a.startswith("langhdr:"):
+            _, sid, off, val = a.split(":", 3)
+            yield "langhdr", (int(sid, 16), int(off, 16)), _value(val)
+            continue
+        if a.startswith("modtab:"):
+            _, idx, val = a.split(":", 2)
+            yield "modtab", int(idx, 0), [int(w, 16) for w in val.split(",")]
+            continue
         mod, addr, val = a.split(":", 2)
         yield int(mod, 0), int(addr, 16), _value(val)
 
@@ -286,9 +322,6 @@ def main(argv):
         open(argv[2], "wb").write(im.d)
         print("crc 0x%08x" % im.crc_stored())
     elif c == "check":
-        if not os.path.isfile(argv[2]):
-            sys.exit("%s not found: put the official firmware file in this folder "
-                     "(see README, Build step 2)" % argv[2])
         name = stock_name(argv[2])
         print("%s: %s" % (argv[2], name or "NOT a known stock image"))
         sys.exit(0 if name else 1)
@@ -309,6 +342,15 @@ def main(argv):
                 off = im.patch_lang(*addr, data)
                 print("lang %s string 0x%x (file 0x%x): %r" % (
                     LANGS[addr[0]], addr[1], off, data.decode("utf-16le").rstrip("\0")))
+                continue
+            if mod == "langhdr":
+                n = im.patch_langhdr(*addr, data)
+                print("record 0x%x header +0x%x in %d languages: %s" % (addr[0], addr[1], n, data.hex()))
+                continue
+            if mod == "modtab":
+                off = im.patch_modtab(addr, data)
+                print("module table entry %d (file 0x%x): %s" % (
+                    addr, off, " ".join("%08x" % w for w in data)))
                 continue
             off = im.patch(mod, addr, data)
             print("mod %d 0x%08x (file 0x%x): %s" % (mod, addr, off, data.hex()))

@@ -3,10 +3,10 @@
 Not affiliated with or endorsed by FiiO. FiiO and Echo Nano are trademarks of their owners.
 
 Patches for the official FiiO Echo Nano firmware **V3.0.0** that add media-library
-features and make the library refresh much faster. This repository contains only
-the patches and the tools that apply them. It does **not** contain FiiO's
-firmware: you download the official image yourself and build the custom image
-on your computer.
+features, make the library refresh much faster and add gapless playback
+(experimental). This repository contains only the patches and the tools that
+apply them. It does **not** contain FiiO's firmware: you download the official
+image yourself and build the custom image on your computer.
 
 > **Use at your own risk.** This is experimental, unofficial firmware. Flashing
 > any firmware can leave a device unusable. Read [Recovery](#recovery) before you
@@ -15,8 +15,10 @@ on your computer.
 
 ## Features
 
-7.0.x is a port of the 6.0.x patches (written for V1.7.0) to FiiO's V3.0.0,
-tested on device. For V1.7.0 use the `1.7.0_compatible` tag.
+7.x is a port of the 6.0.x patches (written for V1.7.0) to FiiO's V3.0.0,
+tested on device. 7.2.0 adds gapless playback, which is **experimental**: see
+[Gapless playback](#gapless-playback-experimental). For V1.7.0 use the
+`1.7.0_compatible` tag (no gapless).
 
 | Feature |
 |---|
@@ -24,16 +26,50 @@ tested on device. For V1.7.0 use the `1.7.0_compatible` tag.
 | **Recent Albums** (Media Library): all albums, newest first, by the date the album's folder was created |
 | **Shuffle** (main menu, 6th item): shuffle play over the whole card in one press, whatever Folder Jumping Song is set to |
 | **Shuffle from the Media Library** works as in the stock firmware: an album shuffles within the album; Folder Navigation shuffles the current folder, or the whole card with Folder Jumping Song on |
+| **Play mode and Folder Jumping Song are kept across firmware updates**: stock resets them after every update, and with Shuffle on, Now Playing then shows the Sequential icon while the Repeat menu shows Shuffle |
 | **Unsupported tracks** are skipped without a popup; playback stops after 10 failures in a row |
 | **Albums, artists and genres keep their own entries**: the V3.0.0 library sort compares only the first 4 characters of a name, so stock V3.0.0 lists e.g. "Greatest Hits" and "Great Expectations" as one album. The custom refresh sorts by the whole name; names that differ only in upper/lower case are still one entry |
 | **Album Artists / Artists**: the stock Artists list, which groups by album artist, is renamed "Album Artists"; a new "Artists" list groups by each track's own artist |
 | `CFWLOG.TXT` in the card's root after each refresh: timings and counters |
+| **Gapless playback** *(experimental)*: no silence between CUE tracks and between consecutive FLAC files. Settings → Music Settings → Gapless Playback |
 | **Power saving**: lower CPU clocks during playback (decode core 144-288 MHz instead of 350-450 MHz for MP3, AAC, WMA, WAV, OGG, FLAC and ALAC), the CPU sleeps between events with the screen on, and the scroll wheel is polled every 1 ms instead of every 0.4 ms |
 
-About shows the custom version (7.0.x) instead of the stock version.
+About shows the custom version (7.2.0) instead of the stock version.
 
 After flashing, run **Media Library → Media Library Refresh** once: Recent Albums
 and Artists need data the stock refresh doesn't write.
+
+### Gapless playback (experimental)
+
+The stock firmware stops and restarts the decoder at every track change, which
+leaves a short gap. With **Settings → Music Settings → Gapless Playback** set
+to **Enabled** (the default), two cases play without a gap:
+
+- **CUE albums**: from one CUE track to the next inside the same audio file.
+  Only when playing from the Media Library (the library refresh creates the CUE
+  tracks).
+- **FLAC → FLAC**: from one FLAC file to the next in the play order, from the
+  Media Library or from Folder Navigation, when both files have the same sample
+  rate, bit depth and channel count.
+
+Everything else falls back to the stock track change, with its usual gap:
+
+- shuffle, repeat one / play one, A-B repeat, the last track of a list;
+- any other codec (MP3, AAC, ALAC, WAV, APE, DSD, ...), or a FLAC file next to
+  one of them;
+- a change of sample rate, bit depth or channel count between the two files.
+
+It is experimental because it drives the decoder in a way the stock firmware
+never does. It was tested on one player with FLAC albums and CUE albums; earlier
+test builds froze the player in some cases (all fixed before 7.2.0), so
+other cases may still be found. Not tested yet: long hi-res files (24/192),
+very short tracks, and seeking near the end of a track.
+
+If the player freezes or a track change sounds wrong, set Gapless Playback to
+**Disabled**: track changes then work as in the stock firmware. A freeze ends with
+an automatic restart after a few seconds. To report a problem, build with
+`make GAPLOG=1` (`gmake GAPLOG=1` on macOS; run `make clean` first), reproduce
+it, pause for a few seconds, and attach `CFWGAP.TXT` from the root of the card.
 
 ## Build
 
@@ -143,8 +179,13 @@ over this one, raise the date by a day each time (`make DATE=20261202`, ...).
 1. Connect the Echo Nano by USB and copy `out/NANOV300.IMG` to the root of its
    internal storage.
 2. Eject it and restart the player; it installs the update while it boots.
-3. Check **About**: it should show `7.0.x`.
+3. Check **About**: it should show `7.2.0`.
 4. Run **Media Library Refresh** once.
+
+If the player shows "Firmware Updating" only briefly and then boots the old
+firmware (the file disappears from the storage), the internal storage's file
+system may be damaged. Back up anything on it, format the internal storage
+on the computer, then copy the image again.
 
 ## Recovery
 
@@ -175,18 +216,21 @@ newer-dated custom build is installed.
 - Playback can freeze on some files that show "Format Not Supported!". The cause
   is not found yet.
 - Shuffle order is not kept across power cycles.
+- Gapless playback is experimental: see
+  [Gapless playback](#gapless-playback-experimental) for what it covers and how
+  to turn it off.
 - Power saving (6.0.5) is not yet tested on hi-res files (FLAC 24/192): watch for
   dropouts. A very fast spin of the scroll wheel may skip steps.
 
 ## How it works
 
 The image is the stock firmware with patched bytes, a recomputed CRC and a new
-date. Everything is applied at build time from three kinds of input:
+date. Everything is applied at build time from four kinds of input:
 
 - `patches/*.patch`: data patches, written at a runtime address inside a
   firmware module, or as UI strings by ID and language:
   ```
-  32:0307e5b4:u"7.0.0"                 # module 32, UTF-16 string + NUL
+  32:0307e5b4:u"7.2.0"                 # module 32, UTF-16 string + NUL
   22:0307a854:0b20                     # raw hex bytes
   lang:8a:en:u"Recent Albums"          # UI string 0x8a, English
   ```
@@ -195,10 +239,13 @@ date. Everything is applied at build time from three kinds of input:
 - `src/`: C code that runs from free RAM during the media-library refresh
   (faster tag reading and sorting, Recent Albums and Artists tables, the log).
   `src/hooks.txt` lists the firmware calls redirected into it.
+- `play/`: C code for gapless playback, added to the image as a new firmware
+  module (module 35) that stays loaded with the music service. `play/hooks.txt`
+  lists the firmware calls redirected into it.
 
 `tools/rknano_fw.py` reads and writes the RKNano image format (`info`, `crc`,
-`check`, `patch`); `tools/build_blob.sh` builds the C code; `tools/asm2patch.sh`
-assembles the `.S` patches.
+`check`, `patch`); `tools/build_blob.sh` and `tools/build_play.sh` build the C
+code; `tools/asm2patch.sh` assembles the `.S` patches.
 
 ### Image format
 

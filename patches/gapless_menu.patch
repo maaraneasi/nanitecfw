@@ -1,0 +1,40 @@
+# Gapless playback, Settings toggle: Settings > Music Settings > "Gapless Playback"
+# (Disabled / Enabled), docs/GAPLESS_PLAN.md section 2.4.
+#
+# The settings menu tree is in the language resource: per language 430 records
+# of 0x102 bytes, a 58-byte header (+0 id, +2 parent, +4 index in parent,
+# +6 first child, +8 prev, +0xa next, +0xc leaf ordinal, +0xe child count,
+# +0x10 u16[21] children) and the text. Headers are the same in every language;
+# mod32 reads only id, parent, count and children.
+#
+# Record 0x86 ("Connection Successful", Bluetooth leftover, unused) becomes the
+# 7th child of Music Settings (0xf0). Its leaves are Folder Jumping Song's
+# 0xf8 "Disabled" / 0xf9 "Enabled" (a leaf's parent field is never read);
+# patches/gapless_menu_*.S read and write the value for parent 0x86 so the
+# shared leaves do not touch Folder Jumping.
+langhdr:86:02:f0000600f8000b01ffffffff0200f800f900ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+langhdr:f0:0e:0700
+langhdr:f0:1c:8600
+langhdr:10b:0a:8600
+
+lang:86:zh-cn:u"无缝播放"
+lang:86:zh-tw:u"無縫播放"
+lang:86:en:u"Gapless Playback"
+lang:86:ja:u"ギャップレス再生"
+lang:86:ko:u"갭리스 재생"
+lang:86:fr:u"Lecture sans blanc"
+lang:86:de:u"Lückenlose Wiedergabe"
+lang:86:it:u"Riproduzione gapless"
+lang:86:es:u"Reproducción sin pausas"
+lang:86:pt:u"Reprodução sem pausas"
+lang:86:ru:u"Воспроизведение без пауз"
+lang:86:sv:u"Gapless-uppspelning"
+lang:86:th:u"เล่นต่อเนื่อง"
+lang:86:pl:u"Odtwarzanie bez przerw"
+lang:86:da:u"Gapless-afspilning"
+lang:86:nl:u"Naadloos afspelen"
+lang:86:el:u"Συνεχής αναπαραγωγή"
+lang:86:cs:u"Plynulé přehrávání"
+lang:86:tr:u"Boşluksuz çalma"
+lang:86:he:u"ניגון רציף"
+lang:86:ar:u"تشغيل متواصل"
