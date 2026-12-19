@@ -34,7 +34,7 @@ tested on device. 7.2.0 adds gapless playback, which is **experimental**: see
 | **Gapless playback** *(experimental)*: no silence between CUE tracks and between consecutive FLAC files. Settings → Music Settings → Gapless Playback |
 | **Power saving**: lower CPU clocks during playback (decode core 144-288 MHz instead of 350-450 MHz for MP3, AAC, WMA, WAV, OGG, FLAC and ALAC), the CPU sleeps between events with the screen on, and the scroll wheel is polled every 1 ms instead of every 0.4 ms |
 
-About shows the custom version (7.2.0) instead of the stock version.
+About shows the custom version (7.2.1) instead of the stock version.
 
 After flashing, run **Media Library → Media Library Refresh** once: Recent Albums
 and Artists need data the stock refresh doesn't write.
@@ -57,12 +57,17 @@ Everything else falls back to the stock track change, with its usual gap:
 - shuffle, repeat one / play one, A-B repeat, the last track of a list;
 - any other codec (MP3, AAC, ALAC, WAV, APE, DSD, ...), or a FLAC file next to
   one of them;
-- a change of sample rate, bit depth or channel count between the two files.
+- a change of sample rate, bit depth or channel count between the two files;
+- a next file that does not start with a FLAC STREAMINFO header (for example a
+  library entry that points to the wrong file after an incomplete refresh).
 
 It is experimental because it drives the decoder in a way the stock firmware
 never does. It was tested on one player with FLAC albums and CUE albums; earlier
 test builds froze the player in some cases (all fixed before 7.2.0), so
-other cases may still be found. Not tested yet: long hi-res files (24/192),
+other cases may still be found. 7.2.1 checks the next file's FLAC header before
+switching to it and falls back to the stock track change if the decoder reports
+a different stream than that header ([#5](https://github.com/maaraneasi/nanitecfw/issues/5));
+it passes the emulator tests but is not tested on a device yet. Not tested yet: long hi-res files (24/192),
 very short tracks, and seeking near the end of a track.
 
 If the player freezes or a track change sounds wrong, set Gapless Playback to
@@ -179,7 +184,7 @@ over this one, raise the date by a day each time (`make DATE=20261202`, ...).
 1. Connect the Echo Nano by USB and copy `out/NANOV300.IMG` to the root of its
    internal storage.
 2. Eject it and restart the player; it installs the update while it boots.
-3. Check **About**: it should show `7.2.0`.
+3. Check **About**: it should show `7.2.1`.
 4. Run **Media Library Refresh** once.
 
 If the player shows "Firmware Updating" only briefly and then boots the old
@@ -230,7 +235,7 @@ date. Everything is applied at build time from four kinds of input:
 - `patches/*.patch`: data patches, written at a runtime address inside a
   firmware module, or as UI strings by ID and language:
   ```
-  32:0307e5b4:u"7.2.0"                 # module 32, UTF-16 string + NUL
+  32:0307e5b4:u"7.2.1"                 # module 32, UTF-16 string + NUL
   22:0307a854:0b20                     # raw hex bytes
   lang:8a:en:u"Recent Albums"          # UI string 0x8a, English
   ```

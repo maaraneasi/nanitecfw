@@ -23,7 +23,7 @@
 #define FD           ((volatile u8 *)0x03039c30)        /* file info for B (mailbox 0x65) */
 
 enum { C_IDLE, C_EOFWAIT, C_CLOSING, C_DEINIT, C_FILEINFO, C_OPENING };
-enum { F_OPEN = 1, F_FORMAT, F_TIMEOUT, F_CMD };
+enum { F_OPEN = 1, F_FORMAT, F_TIMEOUT, F_CMD, F_EOFSTASH, F_STALE };
 
 volatile u32 gl_chain_state;
 volatile u32 gl_armed;
@@ -292,6 +292,17 @@ int gl_chain_ev1(u32 cmd, u32 data)
         if (CINFO[4] != save_rate || CINFO[3] != save_bits || CINFO[5] != save_ch) {
             chain_fail(F_FORMAT);
             return 1;
+        }
+        {
+            /* B parsed the new file, not the old one's leftovers: its length
+               must match the STREAMINFO read at arm (B reports ~5 ms less) */
+            extern u32 gl_next_ms;
+            u32 ms = CINFO[1], want = gl_next_ms;
+            if ((ms > want ? ms - want : want - ms) > 100) {
+                gl_log(EV_FAIL, F_STALE, ms, want);
+                chain_fail(F_STALE);
+                return 1;
+            }
         }
         if (!gl_track_info_fill()) {
             chain_fail(F_FORMAT);

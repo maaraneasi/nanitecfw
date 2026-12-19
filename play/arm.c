@@ -36,6 +36,7 @@ void gl_chain_abort_cmd(void);
 static u32 arm_tried;                   /* arm failed for this track: do not retry */
 static u32 last_why;                    /* last logged refusal (reset per track) */
 u32 gl_cur_total;                       /* STREAMINFO total samples of the playing file (0 = unknown) */
+u32 gl_next_ms;                         /* STREAMINFO length of the armed file, ms */
 static u32 snap_mode, snap_entry, snap_h;
 u32 gl_arm_n, gl_commit_n;
 
@@ -70,35 +71,56 @@ static u32 arm_reason(volatile u32 *track)
     return 0;
 }
 
-/* total samples from the FLAC STREAMINFO of the playing file, read through a
- * second handle (B owns the first). Neither B's info block nor its block
- * length gives the real end of the stream (both off on device files). */
-static u32 read_total(void)
+/* STREAMINFO of a file-info entry's file, read through a second handle (B
+ * owns the first). Neither B's info block nor its block length gives the real
+ * end of the stream (both off on device files). 0 = not a plain FLAC file
+ * ("fLaC" + STREAMINFO first). Stock would reject such a file (B is rebooted,
+ * its header parser fails); a chained B keeps the previous track's stream info
+ * when the magic is missing (mod78 0x01002ca4) and would accept it, so the
+ * chain must never open one (issue #5: wrong library entry -> crash). */
+struct si { u32 rate, bits, ch, total; };
+
+static int read_si(volatile u8 *fi, struct si *s)
 {
     u8 name[16], b[42];
-    int h = fw_open(name, FI32(0x34), FI32(0x38) - 1, fs_mode(FI16(0xf2)), FS_MODE_R);
+    OPEN_SEL = fi[0x5c];
+    int h = fw_open(name, *(volatile u32 *)(fi + 0x34), *(volatile u32 *)(fi + 0x38) - 1,
+                    fs_mode(*(volatile u16 *)(fi + 0xf2)), FS_MODE_R);
     if (h < 0 || h > 7)
         return 0;
-    u32 n = fw_fread(b, sizeof b, h), total = 0;
+    u32 n = fw_fread(b, sizeof b, h);
     fw_close(h);
-    /* "fLaC", block header (type 0 = STREAMINFO, length 34), STREAMINFO: total
-     * samples = 36 bits from bit 108 (bytes 13..17 of the block) */
-    if (n == sizeof b && b[0] == 'f' && b[1] == 'L' && b[2] == 'a' && b[3] == 'C' &&
-        (b[4] & 0x7f) == 0 && (b[21] & 0x0f) == 0)
-        total = (u32)b[22] << 24 | (u32)b[23] << 16 | (u32)b[24] << 8 | b[25];
-    return total;
+    /* "fLaC", block header (type 0 = STREAMINFO, length 34), STREAMINFO from
+     * byte 8: rate 20 bits at byte 18, channels-1 3 bits, bits-1 5 bits, total
+     * samples 36 bits (bytes 21 low nibble .. 25) */
+    if (n != sizeof b || b[0] != 'f' || b[1] != 'L' || b[2] != 'a' || b[3] != 'C' ||
+        (b[4] & 0x7f) != 0 || b[5] != 0 || b[6] != 0 || b[7] != 34 || (b[21] & 0x0f) != 0)
+        return 0;
+    s->rate = (u32)b[18] << 12 | (u32)b[19] << 4 | b[20] >> 4;
+    s->ch = (b[20] >> 1 & 7) + 1;
+    s->bits = ((b[20] & 1) << 4 | b[21] >> 4) + 1;
+    s->total = (u32)b[22] << 24 | (u32)b[23] << 16 | (u32)b[24] << 8 | b[25];
+    return s->rate && s->total;
+}
+
+/* stream length in ms as B computes it (total * 1000 / rate), no 64-bit math */
+static u32 si_ms(const struct si *s)
+{
+    return s->total / s->rate * 1000 + s->total % s->rate * 1000 / s->rate;
 }
 
 static void arm(volatile u32 *track)
 {
     volatile u8 *sh = (volatile u8 *)GL_FI_NEXT;
     u32 why = 0;
+    struct si cur, nx;
     arm_tried = 1;
-    gl_cur_total = read_total();
-    if (!gl_cur_total) {
+    gl_cur_total = 0;
+    if (!read_si(FI, &cur)) {
         gl_log(EV_ARM, 10, FI16(2), 0);
         return;
     }
+    gl_cur_total = cur.total;
     gl_copy(sh, FI, FI_SIZE);
     gl_copy((volatile u8 *)GL_TAG_BAK, TAGBUF, TAGBUF_SIZE);
     int pre = gl_mode_prestep(track);
@@ -109,6 +131,10 @@ static void arm(volatile u32 *track)
     if (SH16(2) != FI16(2) + 1 || SH32(0x44) != 0 || !gl_same(sh + 0x1c, FI + 0x1c, 3) ||
         SH8(0x5c) != FI[0x5c]) {
         why = 8;                        /* not the next FLAC file */
+    } else if (!read_si(sh, &nx)) {
+        why = 11;                       /* next entry is no plain FLAC file */
+    } else if (nx.rate != cur.rate || nx.bits != cur.bits || nx.ch != cur.ch) {
+        why = 12;                       /* format change: B would reject it after the close */
     } else {
         OPEN_SEL = SH8(0x5c);
         int h = fw_open(sh + 0x14, SH32(0x34), SH32(0x38) - 1, fs_mode(SH16(0xf2)), FS_MODE_R);
@@ -118,6 +144,7 @@ static void arm(volatile u32 *track)
             struct file *f = (struct file *)(FILES + h * FILE_SIZE);
             gl_next_h = h;
             gl_next_size = f->size;
+            gl_next_ms = si_ms(&nx);
             snap_mode = track[0x1c / 4];
             snap_entry = FI16(2);
             snap_h = AUDIO_H;

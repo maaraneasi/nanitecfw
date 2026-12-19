@@ -4,7 +4,7 @@
 #include "fw.h"
 
 #define GL_MAGIC   0x35334c47u      /* "GL35" */
-#define GL_VERSION "7.2.0"
+#define GL_VERSION "7.2.1"
 
 /* ---- firmware (V3.0.0), see docs/GAPLESS_PLAN.md section 7 ---------------- */
 #define TICKS        (*(volatile u32 *)0x0300c170)        /* 10 ms */
