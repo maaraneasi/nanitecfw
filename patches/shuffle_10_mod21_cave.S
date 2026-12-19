@@ -43,8 +43,12 @@ shuffle_route:
     cmp     r2, #5
     bne     1f
     ldr     r3, =0x0300c190             @ settings / library counters
-    ldrh    r0, [r3, #0x30]             @ All Songs count
-    cbz     r0, 1f
+    ldrh    r0, [r3, #0x2e]             @ songs in the library (what mod22 checks; +0x30
+    cbz     r0, 1f                      @ keeps the old count after a refresh that found none)
+    ldrb    r0, [r3, #0xe]              @ current volume
+    ldrb    r2, [r3, #0xf]              @ volume the library was built from
+    cmp     r0, r2
+    bne     1f                          @ mod22 remounts / shows "empty" first: take the stock path
     movs    r0, #1
     strh    r0, [r1]                    @ MusicTypeSelID = All Songs
     strb    r0, [r3, #0x6f]             @ play order: shuffle
