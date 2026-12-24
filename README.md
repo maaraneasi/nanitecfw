@@ -71,6 +71,50 @@ an automatic restart after a few seconds. To report a problem, build with
 `make GAPLOG=1` (`gmake GAPLOG=1` on macOS; run `make clean` first), reproduce
 it, pause for a few seconds, and attach `CFWGAP.TXT` from the root of the card.
 
+## Minimal mode
+
+Minimal mode is an optional build (`MINIMAL=1`) that turns the Echo Nano into a
+"switch it on and it plays" player. It is **experimental**.
+
+**At power-on** the player goes straight to Now Playing and continues with the
+song that was last playing, from the start of that song. If a microSD card is
+in, it is used instead of the internal storage.
+
+**Play order** follows artist, album, disc and track number, then file name.
+This needs one **Media Library Refresh** (see [Install](#install)). Folder
+Navigation keeps its stock order.
+
+**Buttons** on Now Playing:
+
+| Button | Action |
+|---|---|
+| Previous, double press | Previous artist |
+| Next, double press | Next artist (replaces adding to Favorites) |
+| Play/pause, double press | Change play mode: Sequential → Repeat all → Repeat one → Shuffle |
+| Play/pause, long press | Hold: lock or unlock the buttons, with the padlock animation |
+| Power, double press | Change the display: track number, bar, visualizer (stock hold in other builds) |
+
+**Screen:** Auto Rotate (flip screen) is always enabled.
+
+**Not included:** the Shuffle item in the main menu, the Gapless Playback menu
+entry, and the changes to the Media Library menu (the Artists and Recent Albums
+entries and the Album Artists name).
+
+### Building Minimal mode
+
+Follow steps 1-4 under [Build](#build), then use this command in place of step 5
+(`gmake` on macOS):
+
+```sh
+make clean
+make MINIMAL=1
+```
+
+To also set the interface language at every boot, add `UILANG`, for example
+`make MINIMAL=1 UILANG=pt` for Portuguese (other codes include `en`, `es`, `fr`
+and `de`). The [build date](#build-date) rules apply as usual. Then follow
+[Install](#install).
+
 ## Build
 
 You build the custom firmware on your own computer (macOS, Linux or Windows).
@@ -242,6 +286,9 @@ date. Everything is applied at build time from four kinds of input:
 - `play/`: C code for gapless playback, added to the image as a new firmware
   module (module 35) that stays loaded with the music service. `play/hooks.txt`
   lists the firmware calls redirected into it.
+
+`minimal/` holds the patches applied only with `MINIMAL=1`; the Makefile also
+leaves out some of `patches/` in that case (`MINIMAL_EXCLUDE_STEMS`).
 
 `tools/rknano_fw.py` reads and writes the RKNano image format (`info`, `crc`,
 `check`, `patch`); `tools/build_blob.sh` and `tools/build_play.sh` build the C

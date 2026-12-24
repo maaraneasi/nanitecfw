@@ -13,7 +13,10 @@
  */
 MEMORY
 {
-    RAM (rwx) : ORIGIN = 0x03093400, LENGTH = 0x2000
+    RAM (rwx) : ORIGIN = 0x03093400, LENGTH = 0x3000
+    /* variables: past GL_LOG (0x03096400 + 0x2000, play/gl.h), in the same
+     * refresh-only area; the loader zeroes .bss wherever the table entry says */
+    VARS (rw) : ORIGIN = 0x03098400, LENGTH = 0x1000
 }
 
 ENTRY(gl_init)
@@ -38,9 +41,10 @@ SECTIONS
         *(COMMON)
         . = ALIGN(4);
         __play_bss_end = .;
-    } > RAM
+    } > VARS
 
     /DISCARD/ : { *(.ARM.exidx*) *(.ARM.attributes) *(.comment) *(.note*) }
 }
 
-ASSERT(__play_bss_end <= 0x03095400, "playback module does not fit its RAM")
+/* 0x030963f4..ff: boot marks of minimal/boot_player.patch */
+ASSERT(__play_end <= 0x030963f4, "playback module does not fit its RAM")
