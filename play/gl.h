@@ -50,7 +50,7 @@
 #define B_OUT_HI     0x0103e94c
 
 /* ---- RAM used outside the module (free while mod33 is loaded) --------------- */
-#define GL_LOG       0x03095400       /* event ring, survives a service restart */
+#define GL_LOG       0x03096400       /* event ring, survives a service restart */
 #define GL_LOG_SIZE  0x2000
 #define GL_STASH     0x03087c30       /* final-frame stash (packed PCM) */
 #define GL_STASH_MAX 0x8000

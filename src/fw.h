@@ -85,6 +85,7 @@ struct file {
 
 /* song record (0x800 bytes at DB_BASE + recno * 4) */
 #define REC_TRACK_ARTIST 0x100       /* cfw: ARTIST tag (the stock +0x500 holds the album artist) */
+#define REC_SORTKEY      0x200       /* cfw: "disc.track.file name", the Artists song order */
 #define REC_DATE         0x2f8       /* cfw: album folder date */
 
 /* DB layout, sectors relative to DB_BASE */
@@ -97,6 +98,7 @@ struct file {
 #define SEC_KEYS           0x52a00   /* cfw: 6 fields x 0x80 sectors, 8 bytes per song */
 #define SEC_HASHES         0x52d00   /* cfw: 6 fields x 0x40 sectors, u32 per song */
 #define SEC_DATES          0x52e80   /* cfw: 0x40 sectors, u32 per song */
+#define SEC_RESUME         0x52920   /* cfw: last song played (minimal mode), 1 sector */
 #define MAX_SONGS          8192
 
 #endif

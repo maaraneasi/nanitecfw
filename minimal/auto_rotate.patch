@@ -1,0 +1,6 @@
+# Minimal mode: force Settings > Screen Settings > Auto Rotate = Enabled.
+#
+# Settings loader (mod01): 0x0307ab54 loads the saved byte with
+# ldrb.w r3,[sp,#0x51a] and stores it in settings +0x252. The byte is inverted:
+# 0 = Enabled, 1 = Disabled (setter in mod32, 0x0307c21e).
+1:0307ab54:002300bf             # movs r3,#0; nop

@@ -294,6 +294,27 @@ static void compact_put(u32 recno, const u8 *rec, u32 date)
 static u16 track_artist[0x80];
 static int track_artist_set;
 
+/*
+ * Order of the songs inside an album in the Artists list. The stock key (+0x14)
+ * is disc and track (4 digits each, "0000" if untagged) and only 4 chars of the
+ * file name. This one has up to 0x70 chars of the name, and the dots keep a
+ * name that starts with digits apart from the track number.
+ */
+static void sort_key(u8 *rec)
+{
+    u16 *key = (u16 *)(rec + REC_SORTKEY);
+    const u16 *num = (const u16 *)(rec + 0x14), *name = (const u16 *)(rec + 0x300);
+    u32 n = 0;
+    for (u32 i = 0; i < 8; i++) {
+        key[n++] = num[i];
+        if ((i & 3) == 3)
+            key[n++] = '.';
+    }
+    for (u32 i = 0; i < 0x70 && name[i]; i++)
+        key[n++] = name[i];
+    key[n] = 0;
+}
+
 /* recno = walker's song counter (r10) */
 int cfw_file_record(u8 *dst, u8 *src, int is_file, u32 recno)
 {
@@ -301,6 +322,7 @@ int cfw_file_record(u8 *dst, u8 *src, int is_file, u32 recno)
     /* cue tracks and untagged files: same as the stock artist */
     __builtin_memcpy(dst + REC_TRACK_ARTIST, track_artist_set && track_artist[0] ? track_artist : (u16 *)(dst + 0x500), 0x100);
     track_artist_set = 0;
+    sort_key(dst);
     recno &= 0xffff;
     if (recno >= MAX_SONGS)
         return r;
@@ -666,7 +688,7 @@ static void build_artists(volatile u16 *counts)
     u32 b = st.base, n = 0;
     if (!counts[0])
         return;                         /* no songs: the stock sort skips too */
-    SORT_FIELDS[0] = 0x14;
+    SORT_FIELDS[0] = REC_SORTKEY;
     SORT_FIELDS[1] = 0x600;
     SORT_FIELDS[2] = REC_TRACK_ARTIST;
     SORT_TABLES[0] = b + SEC_ARTIST_SONGS;
